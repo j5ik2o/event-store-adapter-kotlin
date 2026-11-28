@@ -98,7 +98,7 @@ python3 -m unittest discover -s .github/tests -v
 4. Release ワークフローが、ジョブ `Publish to Maven Central` を次の順に流します。
    1. タグのコミットを関門で確かめます。
    2. Gradle がタグの版をビルドすることを確かめます。
-   3. Maven Central と前の Release の run を確かめます（`.github/central-portal.py precheck`）。処理中の deployment があれば待ちます（最大 60 分。照会と `git ls-remote` の時間も含みます。1つの応答の見出しをとても遅く送るサーバーがあると照会が延びることがあり、ジョブは 150 分で止まります）。版が公開済みならアップロードせずに先へ進み、行方の分からない試みがあれば止まります。
+   3. Maven Central と前の Release の run を確かめます（`.github/central-portal.py precheck`）。処理中の deployment があれば待ちます（最大 60 分。照会と `git ls-remote` の時間も含みます。締め切りの時点でまだ終わっていない照会は、接続・応答の見出し・本文のどの段でも打ち切り、照会の失敗とします）。版が公開済みならアップロードせずに先へ進み、行方の分からない試みがあれば止まります。
    4. bundle（180 ファイル。6つの成果物それぞれの jar・sources・javadoc・POM・Gradle の module のファイルと、その署名と4種の checksum）を作り、タグのコミットをもう一度関門で確かめてから（bundle を作るあいだに新しいタグが push されることがあります）、Central Portal へ上げます（`publishingType=AUTOMATIC`）。
    5. deployment の ID を artifact `central-deployment-<試みの番号>-<ID>` に残します（90 日）。
    6. deployment が `PUBLISHED` になるまで待ちます（最大 60 分）。
@@ -149,7 +149,7 @@ ID が無くて事前の確認が止まったときは、そのエラーの文�
 | repo1 で 5.2.0 を読めなかった（`could not read whether 5.2.0 is on Maven Central`） | 関門が失敗する | 失敗したジョブを再実行する |
 | タグが版上げの pull request の squash に付いていない、版と一緒にコードを変えた、版を下げた、タグと版が合わない | 関門の手順が失敗する。ビルドもアップロードもしない | タグを消す。`version` を pull request で直す |
 | Gradle がタグと違う版をビルドする | `Check the version Gradle builds` が失敗する | `version` を pull request で直し、次の版で出す |
-| GitHub・Portal・repo1 への照会が失敗した（5xx、時間切れ、本文が途中で切れた、本文が締め切りまでに届かない）。関門がコミットの pull request を1つずつ読み直す照会も含む | 事前の確認か、関門の手順が止まる | 失敗したジョブを再実行する |
+| GitHub・Portal・repo1 への照会が失敗した（5xx、時間切れ、本文が途中で切れた、照会が締め切りまでに終わらない）。関門がコミットの pull request を1つずつ読み直す照会も含む | 事前の確認か、関門の手順が止まる | 失敗したジョブを再実行する |
 | ほかの run の deployment が処理中 | 事前の確認が最大 60 分待ち、時間切れで失敗する | 失敗したジョブを再実行する |
 | アップロードしたかもしれないのに、deployment の ID が無い試みがある（手順の一覧が切れた試み、ジョブの無い run、release ジョブの無い試みを含む） | 事前の確認が止まり、足す行を出す | 試みの job summary やログ、または Portal で名前から ID を探す。出された試みすべてに `<run_id>/<試みの番号>=<ID>` か `=none` を足して再実行する |
 | アップロードが 201 と deployment の ID を返さない | アップロードの手順が失敗する。次の試みは上の行のとおり止まる | 上の行と同じ |

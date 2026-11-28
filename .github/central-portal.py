@@ -2,7 +2,7 @@
 """Maven Central（Central Portal）への公開の、事前の確認・アップロード・待ち・repo1 の確認。
 
 設計：R2b の設計の追記（v3）の §1.1〜§1.6。判定は central-rules.py の decide。このファイルは照会と書き込みをする。
-HTTP の照会（締め切りと、本文を締め切りで切る読み方）は central-http.py。
+HTTP の照会（締め切りと、接続・見出し・本文を締め切りで切る読み方）は central-http.py。
 
 precheck --version X.Y.Z [--remote origin] [--attempts N --interval S --deadline SECONDS]
     release.yml の run・jobs・artifact、変数 CENTRAL_DEPLOYMENTS、Portal の状態、repo1 を読んで決める。

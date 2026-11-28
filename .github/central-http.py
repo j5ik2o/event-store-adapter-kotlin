@@ -2,7 +2,8 @@
 """central-portal.py の HTTP の照会。締め切り（単調時計）と、本文を締め切りで切る読み方（#925）。
 
 event-store-adapter-rs#375 の read_body・Watchdog を写し、照会の失敗（接続、時間切れ、本文の途中の切断、締め切り）を
-どれも (None, b'') にする。照会の結果の読み方は central-rules.py、コマンドは central-portal.py。
+どれも (None, b'') にする。見出しまでの締め切り（照会を別のスレッドで動かし、締め切りまでしか待たない）は
+java#871・rs#381 の写し（#926）。照会の結果の読み方は central-rules.py、コマンドは central-portal.py。
 """
 import http.client as http_client  # 関数 http と名前がぶつからないように
 import socket
@@ -101,17 +102,8 @@ class Watchdog:
             raise TimeoutError(f'could not shut the socket down at the deadline: {self.failure}') from self.failure
 
 
-def http(method, url, headers=None, body=None, timeout=60, deadline=None):
-    """(状態の番号, 本文) を返す。接続の失敗、時間切れ、本文の途中の切断（IncompleteRead）、締め切りは (None, b'')。
-
-    接続と見出しの受信は、1回の通信ごとに timeout（コマンドの締め切りがあれば、その残りまで）。本文は read_body が
-    締め切りで切る：コマンドの締め切り deadline があればそれ、無ければ（upload、published）見出しを受け取ってから
-    timeout 秒（upload の送信の時間は数えない）。締め切りのあとに読み終えた応答は使わない。"""
-    if deadline is not None:
-        left = deadline.remaining()
-        if left <= 0:
-            return None, b''
-        timeout = min(timeout, left)
+def query(method, url, headers, body, timeout, deadline):
+    """1回の照会。(状態の番号, 本文)。接続の失敗、時間切れ、本文の途中の切断は (None, b'')。"""
     request = urllib.request.Request(url, data=body, method=method, headers=headers or {})
     try:
         try:
@@ -123,3 +115,39 @@ def http(method, url, headers=None, body=None, timeout=60, deadline=None):
                 return error.code, read_body(fp, deadline or Deadline(timeout), timeout)
     except (urllib.error.URLError, http_client.HTTPException, TimeoutError, OSError, ValueError):
         return None, b''
+
+
+def http(method, url, headers=None, body=None, timeout=60, deadline=None):
+    """(状態の番号, 本文) を返す。接続の失敗、時間切れ、本文の途中の切断（IncompleteRead）、締め切りは (None, b'')。
+
+    コマンドの締め切り deadline があれば、接続・見出し・本文のすべてをその残りまでしか待たない。urlopen は見出しを
+    読み終えるまで戻らず、1回の通信ごとの timeout では少しずつ届く見出しを止められない（#926 の CodeRabbit の指摘、
+    java#871 と同じ穴）。そこで照会を別のスレッドで動かし、締め切りまでしか待たない。待つのをやめた照会は捨てる
+    （読むだけの照会なので、あとで終わっても何も変えない）。本文は read_body が締め切りで socket を閉じるので、
+    そのスレッドも締め切りのあとに長く残らない。待つ時間は join の直前に計算し直す（rs#381）。
+    締め切りの無いコマンド（upload、published）は今のスレッドで動かし、本文は見出しを受け取ってから timeout 秒で切る
+    （upload の送信の時間は数えない）。締め切りのあとに読み終えた応答は使わない。"""
+    if deadline is None:
+        return query(method, url, headers, body, timeout, None)
+    left = deadline.remaining()
+    if left <= 0:
+        return None, b''
+    outcome = []
+
+    def run():
+        try:
+            outcome.append(('result', query(method, url, headers, body, min(timeout, left), deadline)))
+        except BaseException as error:   # 想定の外の誤りは、呼んだ側で投げ直す（握りつぶさない）
+            outcome.append(('error', error))
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    remaining = deadline.remaining()
+    if remaining > 0:
+        worker.join(remaining)
+    if not outcome:
+        return None, b''
+    kind, value = outcome[0]
+    if kind == 'error':
+        raise value
+    return value

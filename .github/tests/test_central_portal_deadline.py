@@ -2,7 +2,8 @@
 
 - 本文の途中の切断（IncompleteRead）などは照会の失敗（`(None, b'')`）。
 - precheck・wait・confirm は --deadline 秒の締め切りの中で照会し、待つ。
-- 本文は締め切りで切る。締め切りの無いコマンド（upload、published）は、見出しを受け取ってから timeout 秒。
+- 締め切りのあるコマンドは、接続・見出し・本文のすべてを締め切りで切る。締め切りの無いコマンド（upload、published）は、
+  本文を見出しを受け取ってから timeout 秒で切る。
 """
 import contextlib
 import http.client
@@ -255,6 +256,81 @@ class TrickleTest(unittest.TestCase):
         os.close(handle)
         self.addCleanup(os.remove, path)
         return path
+
+
+class SlowHeaderServer:
+    """見出し（status line と headers）を 1 バイトずつ送り続ける本物の HTTP サーバー。1回の受信ごとの timeout は
+    毎回満たされるので、urlopen は見出しを読み終えるまで戻らない（rs#381 の形）。"""
+
+    def __init__(self, every=0.05, total=8.0):
+        stop = self.stop = threading.Event()
+        head = b'HTTP/1.1 200 OK\r\n' + b''.join(b'X-Slow-%d: x\r\n' % index for index in range(int(total / every)))
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                try:
+                    for byte in head:
+                        if stop.wait(every):
+                            return
+                        self.wfile.write(bytes([byte]))
+                        self.wfile.flush()
+                except OSError:
+                    pass
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        self.url = f'http://127.0.0.1:{self.server.server_address[1]}/x'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.stop.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class SlowHeaderTest(unittest.TestCase):
+    """urlopen の timeout は1回の受信ごとなので、見出しが少しずつ届くと締め切りを超えて待つ（#926 の CodeRabbit の指摘、
+    java#871 と同じ穴）。コマンドの締め切りがあれば、接続・見出し・本文のすべてを締め切りまでしか待たない。"""
+
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ, {'no_proxy': LOOPBACK, 'NO_PROXY': LOOPBACK})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.slow = SlowHeaderServer()
+        self.addCleanup(self.slow.close)
+
+    def test_trickling_headers_are_cut_at_the_deadline_of_the_command(self):
+        commands.DEADLINE = commands.Deadline(1.0)
+        started = time.monotonic()
+        try:
+            result = commands.http('GET', self.slow.url)
+        finally:
+            commands.DEADLINE = None
+        self.assertEqual(result, (None, b''))
+        self.assertLess(time.monotonic() - started, 2.5)
+
+    def test_the_time_before_waiting_counts_against_the_deadline(self):
+        # 照会を始めるまでに締め切りを過ぎたら、待たずに照会の失敗にする（rs#381 の、join の直前の残り時間の計算し直し）
+        clock = [0.0]
+        real_thread = threading.Thread
+
+        class SlowStart(real_thread):
+            def start(self):
+                super().start()
+                clock[0] += 10
+
+        commands.DEADLINE = commands.Deadline(5, lambda: clock[0])
+        started = time.monotonic()
+        try:
+            with mock.patch.object(threading, 'Thread', SlowStart):
+                result = commands.http('GET', self.slow.url)
+        finally:
+            commands.DEADLINE = None
+        self.assertEqual(result, (None, b''))
+        self.assertLess(time.monotonic() - started, 2.5)
 
 
 class ShortBodyTest(unittest.TestCase):
