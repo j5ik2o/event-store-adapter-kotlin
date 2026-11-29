@@ -192,7 +192,11 @@ When a version is on Maven Central but a newer `vX.Y.Z` tag was pushed before it
      | python3 .github/create-release-note-body.py https://github.com j5ik2o/event-store-adapter-kotlin >> release-body.md
    ```
 
-3. Create the release without taking Latest: `gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`.
-4. Mark the greatest `vX.Y.Z` release as Latest: `gh release edit v<greatest> --latest`.
+3. Check whether the GitHub release of the version exists: `gh release view vX.Y.Z --json isDraft,isPrerelease` (like `Create the GitHub release` in the workflow, do not create one that exists).
+   - If it exists as a published release (`isDraft` and `isPrerelease` are both `false`), skip the creation. Step 2 is not needed either.
+   - If it exists only as a draft or a pre-release, publish it as a normal release or delete it first. If you published it, skip the creation; if you deleted it, go on to the next item.
+   - If it does not exist (`release not found`), create the release without taking Latest: `gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`.
+   - Do not read any other error (a failed query) as "no release"; check again.
+4. Mark the greatest `vX.Y.Z` release as Latest: `gh release edit v<greatest> --latest`. Do not skip step 1 or this step when step 3 skipped the creation.
 
 The release gate is not relaxed for this case: it keeps checking, without any secret, that a version is greater than every other tag before the precheck runs.

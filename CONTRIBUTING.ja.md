@@ -192,7 +192,11 @@ ID が無くて事前の確認が止まったときは、そのエラーの文�
      | python3 .github/create-release-note-body.py https://github.com j5ik2o/event-store-adapter-kotlin >> release-body.md
    ```
 
-3. Latest にせずにリリースを作ります：`gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`。
-4. 最大の `vX.Y.Z` のリリースを Latest にします：`gh release edit v<最大の版> --latest`。
+3. その版の GitHub のリリースがあるかを `gh release view vX.Y.Z --json isDraft,isPrerelease` で確かめます（ワークフローの `Create the GitHub release` と同じく、あれば作りません）。
+   - ふつうのリリースとしてあれば（`isDraft` も `isPrerelease` も `false`）、作成を省きます。手順 2 も要りません。
+   - 下書きかプレリリースとしてだけあれば、ふつうのリリースとして公開するか消してから進みます。公開したなら作成を省き、消したなら次の項に進みます。
+   - 無ければ（`release not found`）、Latest にせずにリリースを作ります：`gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`。
+   - ほかのエラー（照会の失敗）は「リリースなし」と読まず、もう一度確かめます。
+4. 最大の `vX.Y.Z` のリリースを Latest にします：`gh release edit v<最大の版> --latest`。手順 3 で作成を省いたときも、手順 1 とこの手順は省きません。
 
 この場合のために関門を緩めることはしません。関門は、事前の確認より前に、秘密の値を持たずに、版がほかのどのタグより大きいことを確かめ続けます。
