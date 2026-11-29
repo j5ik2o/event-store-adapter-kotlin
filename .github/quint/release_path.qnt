@@ -755,7 +755,7 @@ module release_path {
                  or s.unknown.keys().size() > 0 or s.stale.size() > 0 or s.noneConflict.size() > 0))
 
   // I9. 公開済み（PUBLISHED）の版の確認が時間切れになるのは、反映の遅れが待ちの上限を超えたときだけ（js#1161）。
-  //     処理中のままの時間切れは、確認だけを再実行して待つ
+  //     処理中のままの時間切れ（待ちの手順）は confirm に残らず、回復は公開のジョブの再実行（rerunPublishJob。scala#934）
   //     （#862 の CodeRabbit の指摘で強めた）反映の確認が時間切れなら、最後の確認の時刻（lastPoll）には、公開先はまだ返していない。
   //     最後の確認と同時に返し始めた deployment を時間切れにすれば破れる。加えて、その遅れは確認の上限以上
   val timeoutOnlyBeyondBudget: bool =

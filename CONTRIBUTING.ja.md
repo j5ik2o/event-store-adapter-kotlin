@@ -102,7 +102,7 @@ python3 -m unittest discover -s .github/tests -v
    4. bundle（180 ファイル。6つの成果物それぞれの jar・sources・javadoc・POM・Gradle の module のファイルと、その署名と4種の checksum）を作り、タグのコミットをもう一度関門で確かめてから（bundle を作るあいだに新しいタグが push されることがあります）、Central Portal へ上げます（`publishingType=AUTOMATIC`）。
    5. deployment の ID を artifact `central-deployment-<試みの番号>-<ID>` に残します（90 日）。
    6. deployment が `PUBLISHED` になるまで待ちます（最大 60 分）。
-5. `PUBLISHED` になったら、`Create the GitHub release` が GitHub のリリースを作り、`Check Maven Central` が、repo1 が6つの POM を返すまで待ちます（最大 60 分）。リリースノートは、前にある `vX.Y.Z` のタグのうち GitHub のリリースがあるものから書きます。飛んだ版の変更は、次のノートに入ります。リリースは Latest にせずに作り、次の手順 `Mark the greatest release as latest` が、リリースの一覧（下書きとプレリリースを除く）に見える最大の `vX.Y.Z` のリリースを Latest にします。これは、一覧に最大の版がもう反映されていることが条件です。反映が遅れると、あとから動いた旧版のジョブが旧版を Latest にすることがあります。下書きとプレリリースは、リリースノートの基点でも GitHub のリリースに数えません。
+5. `PUBLISHED` になったら、`Create the GitHub release` が GitHub のリリースを作り、`Check Maven Central` が、repo1 が6つの POM を返すまで待ちます（最大 60 分）。リリースノートは、前にある `vX.Y.Z` のタグのうち GitHub のリリースがあるものから書きます。飛んだ版の変更は、次のノートに入ります。リリースは Latest にせずに作り、次の手順 `Mark the greatest release as latest` が、リリースの一覧（下書きとプレリリースを除く）に見える最大の `vX.Y.Z` のリリースを Latest にします。これは、一覧に最大の版がもう反映されていることが条件です。反映が遅れると、あとから動いた旧版のジョブが旧版を Latest にすることがあります。2つの版のジョブが同時にこの手順に来て、旧版のジョブが新しい版のリリースのできる前に一覧を読み、新しい版のジョブのあとで Latest を直したときも、旧版が Latest になります。`release` ジョブは `release-publish` の group で1本ずつ動くので、重なるのは、アップロードせずに終わる再実行や、手で動かした再実行のときです。`Create the GitHub release` には concurrency を付けません（待っているジョブが同じ group の後のジョブに置き換えられ、公開した版のリリースが作られないことがあるため）。どちらの場合も、回復の表の手順で直します。下書きとプレリリースは、リリースノートの基点でも GitHub のリリースに数えません。
 
 予行（`rehearsal: true`）は、`version up to vX.Y.Z (rehearsal, do not merge)` という題の draft の pull request を開きます。マージせずに閉じて、枝を消してください。
 
@@ -160,7 +160,7 @@ ID が無くて事前の確認が止まったときは、そのエラーの文�
 | 60 分たっても deployment が処理中 | 待ちの手順が失敗する | 失敗したジョブを再実行する。事前の確認は同じ deployment を待ち、上げ直さない |
 | 60 分たっても repo1 が版を返さない | `Check Maven Central` が失敗する | `Check Maven Central` だけを再実行する |
 | GitHub のリリースを作れなかった、または GitHub のリリースの一覧を読めなかった | `Create the GitHub release` が失敗する。読めなかった一覧を「リリースなし」とは読まない | `Create the GitHub release` だけを再実行する |
-| Latest のリリースが最大の版でない（旧版のジョブが一覧を読んだとき、最大の版がまだ一覧に反映されていなかった。または一覧を読んでから直すまでに新しい版のリリースができた） | | 一覧に最大の版が反映されたあとで、最大の版を Latest にし直す：最大の版の `Create the GitHub release` を再実行するか、`gh release edit v<最大の版> --latest` を流す |
+| Latest のリリースが最大の版でない（旧版のジョブが一覧を読んだとき、最大の版がまだ一覧に反映されていなかった。または一覧を読んでから直すまでに新しい版のリリースができた） | | 一覧に最大の版が反映されたあとで、最大の版を Latest にし直す：最大の版の `Create the GitHub release` だけを再実行するか、`gh release edit v<最大の版> --latest` を流す。最大の版より新しいタグ（飛んだ版）があるときは、run 全体を再実行すると `release` ジョブの関門で止まる（`must be greater than the latest tag`） |
 | その版の GitHub のリリースが、下書きかプレリリースとしてだけある | `Create the GitHub release` が失敗する（`is a draft or a pre-release`） | 下書きをふつうのリリースとして公開するか消してから、`Create the GitHub release` だけを再実行する |
 | より新しいタグがある（版が追い越された） | 関門が止まる（`must be greater than the latest tag`）。その版は公開しない | そのまま（飛んだ版）。その版が既に `PUBLISHED` だったとき（待ちが時間切れになり、再実行の前に新しいタグができた）は、[新しいタグの前に公開された版](#新しいタグの前に公開された版)の手順で回復する |
 | 待っていた公開のジョブが、`release-publish` の group にあとから着いたジョブ（ほかのタグの push、ほかの版の再実行）に置き換えられた | その run は始まる前に取り消される。その run は何も公開しない | その版が最新の `vX.Y.Z` のタグなら、取り消された run のジョブをすべて再実行する（取り消されたジョブは、アップロードに数えない）。そうでなければ、再実行しても新しいタグがあるので関門で止まる。前の試みで版が既に公開されていたとき（たとえば GitHub のリリースの作成だけが失敗していた）は、[新しいタグの前に公開された版](#新しいタグの前に公開された版)の手順で回復する。公開されていなければそのまま（飛んだ版） |
