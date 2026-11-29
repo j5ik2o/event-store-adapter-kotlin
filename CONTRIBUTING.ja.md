@@ -102,7 +102,7 @@ python3 -m unittest discover -s .github/tests -v
    4. bundle（180 ファイル。6つの成果物それぞれの jar・sources・javadoc・POM・Gradle の module のファイルと、その署名と4種の checksum）を作り、タグのコミットをもう一度関門で確かめてから（bundle を作るあいだに新しいタグが push されることがあります）、Central Portal へ上げます（`publishingType=AUTOMATIC`）。
    5. deployment の ID を artifact `central-deployment-<試みの番号>-<ID>` に残します（90 日）。
    6. deployment が `PUBLISHED` になるまで待ちます（最大 60 分）。
-5. `PUBLISHED` になったら、`Create the GitHub release` が GitHub のリリースを作り、`Check Maven Central` が、repo1 が6つの POM を返すまで待ちます（最大 60 分）。リリースノートは、前にある `vX.Y.Z` のタグのうち GitHub のリリースがあるものから書きます。飛んだ版の変更は、次のノートに入ります。リリースは Latest にせずに作り、次の手順 `Mark the greatest release as latest` が、リリースの一覧（下書きとプレリリースを除く）に見える最大の `vX.Y.Z` のリリースを Latest にします。これは、一覧に最大の版がもう反映されていることが条件です。反映が遅れると、あとから動いた旧版のジョブが旧版を Latest にすることがあります。2つの版のジョブが同時にこの手順に来て、旧版のジョブが新しい版のリリースのできる前に一覧を読み、新しい版のジョブのあとで Latest を直したときも、旧版が Latest になります。`release` ジョブは `release-publish` の group で1本ずつ動くので、重なるのは、アップロードせずに終わる再実行や、手で動かした再実行のときです。`Create the GitHub release` には concurrency を付けません（待っているジョブが同じ group の後のジョブに置き換えられ、公開した版のリリースが作られないことがあるため）。どちらの場合も、回復の表の手順で直します。下書きとプレリリースは、リリースノートの基点でも GitHub のリリースに数えません。
+5. `PUBLISHED` になったら、`Create the GitHub release` が GitHub のリリースを作り、`Check Maven Central` が、repo1 が6つの POM を返すまで待ちます（最大 60 分）。リリースノートは、前にある `vX.Y.Z` のタグのうち GitHub のリリースがあるものから書きます。飛んだ版の変更は、次のノートに入ります。リリースは Latest にせずに作り、次の手順 `Mark the greatest release as latest` が、リリースの一覧（下書きとプレリリースを除く）に見える最大の `vX.Y.Z` のリリースを Latest にします。これは、一覧に最大の版がもう反映されていることが条件です。反映が遅れると、あとから動いた旧版のジョブが旧版を Latest にすることがあります。2つの版のジョブが同時にこの手順に来て、旧版のジョブが新しい版のリリースのできる前に一覧を読み、新しい版のジョブのあとで Latest を直したときも、旧版が Latest になります。`release` ジョブは `release-publish` の group で1本ずつ動きますが、この手順のジョブはその group の外で動くので、ふつうの実行でも重なることがあります（旧版のジョブが遅れて動いたとき）。`Create the GitHub release` には concurrency を付けません（待っているジョブが同じ group の後のジョブに置き換えられ、公開した版のリリースが作られないことがあるため）。どちらの場合も、回復の表の手順で直します。下書きとプレリリースは、リリースノートの基点でも GitHub のリリースに数えません。
 
 予行（`rehearsal: true`）は、`version up to vX.Y.Z (rehearsal, do not merge)` という題の draft の pull request を開きます。マージせずに閉じて、枝を消してください。
 
@@ -135,6 +135,8 @@ python3 -m unittest discover -s .github/tests -v
 
 たいていは、その run の失敗したジョブを再実行すれば回復します（Re-run failed jobs）。再実行のたびに、アップロードの前に Maven Central と前の試みを確かめ直すので、同じ版を二度上げることはありません。
 
+`release` ジョブの再実行が関門を通るのは、その版が最新の `vX.Y.Z` のタグのあいだだけです。再実行の前に新しいタグが push されていたら、再実行は関門で止まり（`must be greater than the latest tag`）、GitHub のリリースも repo1 の確認も作りません。そのときは、その版の deployment を Portal で確かめます。処理中のものがあれば、終わるまで待ちます（あとで Portal が公開することがあります）。`PUBLISHED` のものがあれば（たとえば、待ちが時間切れになったあとで Portal が公開した）、[新しいタグの前に公開された版](#新しいタグの前に公開された版)の手順で回復します。どれも `FAILED` か drop されたか、deployment が無ければ、そのまま（飛んだ版）です。
+
 止まり方によっては、repository variable `CENTRAL_DEPLOYMENTS`（Settings → Secrets and variables → Actions → Variables）に行を足します。1行に1つ書きます。
 
 - `<run_id>/<試みの番号>=<deployment の ID>`：run `<run_id>` の試み `<試みの番号>` が上げた deployment。
@@ -149,15 +151,15 @@ ID が無くて事前の確認が止まったときは、そのエラーの文�
 | repo1 で 5.2.0 を読めなかった（`could not read whether 5.2.0 is on Maven Central`） | 関門が失敗する | 失敗したジョブを再実行する |
 | タグが版上げの pull request の squash に付いていない、版と一緒にコードを変えた、版を下げた、タグと版が合わない | 関門の手順が失敗する。ビルドもアップロードもしない | タグを消す。`version` を pull request で直す |
 | Gradle がタグと違う版をビルドする | `Check the version Gradle builds` が失敗する | `version` を pull request で直し、次の版で出す |
-| GitHub・Portal・repo1 への照会が失敗した（5xx、時間切れ、本文が途中で切れた、照会が締め切りまでに終わらない）。関門がコミットの pull request を1つずつ読み直す照会も含む | 事前の確認か、関門の手順が止まる | 失敗したジョブを再実行する |
-| ほかの run の deployment が処理中 | 事前の確認が最大 60 分待ち、時間切れで失敗する | 失敗したジョブを再実行する |
+| GitHub・Portal・repo1 への照会が失敗した（5xx、時間切れ、本文が途中で切れた、照会が締め切りまでに終わらない）。関門がコミットの pull request を1つずつ読み直す照会も含む | 事前の確認か、関門の手順が止まる | 失敗したジョブを再実行する。再実行の前に新しいタグが push されていたら、表の上の段落の手順で回復する |
+| ほかの run の deployment が処理中 | 事前の確認が最大 60 分待ち、時間切れで失敗する | その版がまだ最新の `vX.Y.Z` のタグなら、失敗したジョブを再実行する。新しいタグがあれば再実行は関門で止まる：表の上の段落の手順で回復する（その版の deployment の処理が終わるのを待ち、`PUBLISHED` なら[新しいタグの前に公開された版](#新しいタグの前に公開された版)の手順、そうでなければそのまま（飛んだ版）） |
 | アップロードしたかもしれないのに、deployment の ID が無い試みがある（手順の一覧が切れた試み、ジョブの無い run、release ジョブの無い試みを含む） | 事前の確認が止まり、足す行を出す | 試みの job summary やログ、または Portal で名前から ID を探す。出された試みすべてに `<run_id>/<試みの番号>=<ID>` か `=none` を足して再実行する |
 | アップロードが 201 と deployment の ID を返さない | アップロードの手順が失敗する。次の試みは上の行のとおり止まる | 上の行と同じ |
 | bundle のファイルが足りない・多い | bundle の手順が失敗する。アップロードしない | pull request で直し、次の版で出す。再実行はタグのコミットのスクリプトで動くので、直しは効かない |
 | 署名の鍵が無い・違う | bundle の手順の署名で失敗する。アップロードしない | 秘密の値を直して再実行する |
 | deployment が `FAILED` | 待ちの手順が Portal の errors を出して失敗する。GitHub のリリースは作らない | 失敗したジョブを再実行する（事前の確認が `FAILED` を見て、上げ直す）。中身の誤りなら次の版で直す |
 | `FAILED` の deployment を Portal で drop した | 事前の確認が止まる（ID が見つからない） | drop したあとに `<run_id>/<試みの番号>=none` を足して再実行する |
-| 60 分たっても deployment が処理中 | 待ちの手順が失敗する | 失敗したジョブを再実行する。事前の確認は同じ deployment を待ち、上げ直さない |
+| 60 分たっても deployment が処理中 | 待ちの手順が失敗する | その版がまだ最新の `vX.Y.Z` のタグなら、失敗したジョブを再実行する。事前の確認は同じ deployment を待ち、上げ直さない。再実行の前に新しいタグが push されていたら、再実行は関門で止まり、GitHub のリリースも repo1 の確認も作らない：Portal でその deployment の処理が終わるのを待ち、`PUBLISHED` なら[新しいタグの前に公開された版](#新しいタグの前に公開された版)の手順で回復し、`FAILED` か drop されていればそのまま（飛んだ版） |
 | 60 分たっても repo1 が版を返さない | `Check Maven Central` が失敗する | `Check Maven Central` だけを再実行する |
 | GitHub のリリースを作れなかった、または GitHub のリリースの一覧を読めなかった | `Create the GitHub release` が失敗する。読めなかった一覧を「リリースなし」とは読まない | `Create the GitHub release` だけを再実行する |
 | Latest のリリースが最大の版でない（旧版のジョブが一覧を読んだとき、最大の版がまだ一覧に反映されていなかった。または一覧を読んでから直すまでに新しい版のリリースができた） | | 一覧に最大の版が反映されたあとで、最大の版を Latest にし直す：最大の版の `Create the GitHub release` だけを再実行するか、`gh release edit v<最大の版> --latest` を流す。最大の版より新しいタグ（飛んだ版）があるときは、run 全体を再実行すると `release` ジョブの関門で止まる（`must be greater than the latest tag`） |

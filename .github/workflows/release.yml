@@ -212,7 +212,7 @@ jobs:
           # 結果。#925。rs#375 の形）。保証は、一覧に最大の版が反映されていることが条件：反映が遅れると、あとから動いた旧版の
           # 実行が旧版を Latest にしうる。そのときは、反映のあとに最大の版を Latest にし直す（CONTRIBUTING）
           # 2つの版の実行がこの手順に同時に来たときも、旧版が新版のリリースのできる前に一覧を読み、新版のあとに旧版を Latest にしうる
-          # （release ジョブは release-publish で1本ずつ動くので、重なるのはアップロードしない再実行か、手で動かした再実行のとき）。
+          # このジョブは release-publish の外で動くので、release ジョブが1本ずつでも重なりうる（旧版のこのジョブが遅れて動けば、ふつうの実行でも）。
           # 直し方は同じ。このジョブに concurrency は付けない：待っているジョブが同じグループの後のジョブに置き換えられ、公開した版の
           # リリースが作られないことがある。置き換えない queue: max は actionlint 1.7.12 が受け付けない（rs#375）
           RELEASES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | "\(.tag_name)\t\(.draft or .prerelease)"')
