@@ -192,11 +192,17 @@ ID が無くて事前の確認が止まったときは、そのエラーの文�
      | python3 .github/create-release-note-body.py https://github.com j5ik2o/event-store-adapter-kotlin >> release-body.md
    ```
 
-3. その版の GitHub のリリースがあるかを `gh release view vX.Y.Z --json isDraft,isPrerelease` で確かめます（ワークフローの `Create the GitHub release` と同じく、あれば作りません）。
-   - ふつうのリリースとしてあれば（`isDraft` も `isPrerelease` も `false`）、作成を省きます。手順 2 も要りません。
-   - 下書きかプレリリースとしてだけあれば、ふつうのリリースとして公開するか消してから進みます。公開したなら作成を省き、消したなら次の項に進みます。
-   - 無ければ（`release not found`）、Latest にせずにリリースを作ります：`gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`。
-   - ほかのエラー（照会の失敗）は「リリースなし」と読まず、もう一度確かめます。
+3. その版の GitHub のリリースがあるかを確かめます。ワークフローの `Create the GitHub release` と同じく、リリースの一覧を1回読んでタグを探し、あれば作りません。`gh release view` は使いません：REST の照会が失敗すると、公開済みのリリースでも `release not found` と答えることがあるためです。次のコマンドは、そのタグのリリースがあれば `<タグ> <下書きか> <プレリリースか>` の1行を出し、無ければ何も出しません。
+
+   ```sh
+   gh api --paginate 'repos/j5ik2o/event-store-adapter-kotlin/releases?per_page=100' \
+     --jq '.[] | select(.tag_name == "vX.Y.Z") | "\(.tag_name) \(.draft) \(.prerelease)"'
+   ```
+
+   - コマンドが失敗したら（終了コードが 0 でない）、止まります。照会の失敗を「リリースなし」と読みません。あとでもう一度流します。
+   - `vX.Y.Z false false` と出たら、公開済みです。作成を省きます。手順 2 も要りません。
+   - `true` を含む行が出たら（下書きかプレリリース）、ふつうのリリースとして公開するか消してから進みます。公開したなら作成を省き、消したならコマンドを流し直して次の項に進みます。
+   - 成功して何も出なければ、リリースはありません。Latest にせずに作ります：`gh release create vX.Y.Z --verify-tag --title "Release vX.Y.Z" -F release-body.md --latest=false`。
 4. 最大の `vX.Y.Z` のリリースを Latest にします：`gh release edit v<最大の版> --latest`。手順 3 で作成を省いたときも、手順 1 とこの手順は省きません。
 
 この場合のために関門を緩めることはしません。関門は、事前の確認より前に、秘密の値を持たずに、版がほかのどのタグより大きいことを確かめ続けます。
