@@ -1,0 +1,179 @@
+name: Publish GitHub Packages 5.2.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preflight-only (build and verify only) or publish (verify and deploy v5.2.0 once)"
+        required: true
+        type: choice
+        default: preflight-only
+        options:
+          - preflight-only
+          - publish
+
+permissions: {}
+
+concurrency:
+  group: publish-github-packages-520-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify v5.2.0 payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      archive_sha256: ${{ steps.package.outputs.archive_sha256 }}
+    env:
+      JAVA_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+      JVM_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+    steps:
+      - name: Check out workflow repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Verify repository, manifest, and pinned v5.2.0 tag
+        id: verify_source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/tool.py" verify-source \
+            --repository "$TARGET_REPOSITORY" \
+            --repo-dir "$GITHUB_WORKSPACE" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256"
+      - name: Extract pinned v5.2.0 source tree
+        id: extract_source
+        run: |
+          set -o pipefail
+          SRC_DIR="${RUNNER_TEMP}/v5.2.0-src"
+          mkdir -p "$SRC_DIR"
+          git -C "$GITHUB_WORKSPACE" archive 7a499955bbd8d2a020efca9d280e5ed31efb2b7d | tar -x -C "$SRC_DIR"
+      - name: Set up Java 11 toolchain
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 11
+      - name: Set up Gradle runtime
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Build 6 Kotlin coordinates into local Maven repository
+        id: build_maven
+        run: |
+          REPO_DIR="${RUNNER_TEMP}/candidate-repo"
+          mkdir -p "$REPO_DIR"
+          (
+            cd "${RUNNER_TEMP}/v5.2.0-src"
+            ./gradlew --no-daemon --max-workers=2 \
+              -I "${GITHUB_WORKSPACE}/.github/github-packages-520/candidate.init.gradle" \
+              "-Dcandidate=${REPO_DIR}" \
+              verifyModulePoms publishMavenJavaPublicationToCandidateRepository
+          )
+      - name: Verify hashes against payload.sha256 and package archive
+        id: package
+        run: |
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/tool.py" package \
+            --repo-dir "${RUNNER_TEMP}/candidate-repo" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --archive "${RUNNER_TEMP}/dist/github-packages-520-kotlin.tar.gz" \
+            --digest-file "${RUNNER_TEMP}/dist/github-packages-520-kotlin.tar.gz.sha256" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Upload verified payload archive and digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: github-packages-520-kotlin
+          path: |
+            ${{ runner.temp }}/dist/github-packages-520-kotlin.tar.gz
+            ${{ runner.temp }}/dist/github-packages-520-kotlin.tar.gz.sha256
+          retention-days: 7
+          if-no-files-found: error
+
+  preflight:
+    name: Preflight GitHub Packages state
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out workflow repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Verify all 6 coordinates are absent for 5.2.0
+        id: preflight
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/tool.py" preflight \
+            --repository "$TARGET_REPOSITORY" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256"
+
+  publish:
+    name: Publish v5.2.0 to GitHub Packages
+    needs:
+      - build
+      - preflight
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out workflow repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Set up Java for Maven deploy
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Download verified payload archive
+        uses: actions/download-artifact@v8
+        with:
+          name: github-packages-520-kotlin
+          path: ${{ runner.temp }}/dist
+      - name: Re-verify archive digest and publish 6 coordinates once
+        id: publish
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_REPOSITORY: ${{ github.repository }}
+          TARGET_REF: ${{ github.ref }}
+          EXPECTED_ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+        run: |
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/tool.py" publish \
+            --repository "$TARGET_REPOSITORY" \
+            --ref "$TARGET_REF" \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --archive "${RUNNER_TEMP}/dist/github-packages-520-kotlin.tar.gz" \
+            --digest-file "${RUNNER_TEMP}/dist/github-packages-520-kotlin.tar.gz.sha256" \
+            --expected-archive-sha256 "$EXPECTED_ARCHIVE_SHA256" \
+            --work-dir "${RUNNER_TEMP}/publish-work"
