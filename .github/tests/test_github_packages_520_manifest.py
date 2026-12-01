@@ -183,13 +183,15 @@ class PublishOrderAndStopTest(unittest.TestCase):
                 fake_token = _make_dummy_token()
                 with mock.patch.dict(os.environ, {'GITHUB_ACTOR': 'actor', 'GITHUB_TOKEN': fake_token}):
                     deployed = publish.run_publish(
-                        manifest.EXPECTED_REPOSITORY,
-                        manifest.EXPECTED_REF,
-                        mfile,
-                        archive,
-                        dfile,
-                        digest,
-                        root / 'work-ok',
+                        publish.PublishRequest(
+                            repository=manifest.EXPECTED_REPOSITORY,
+                            ref=manifest.EXPECTED_REF,
+                            manifest_path=mfile,
+                            archive_path=archive,
+                            digest_path=dfile,
+                            expected_archive_sha256=digest,
+                            work_dir=root / 'work-ok',
+                        ),
                         runner=lambda cmd, check=False: (calls.append(cmd), subprocess.CompletedProcess(cmd, 0))[1],
                     )
                 self.assertEqual(deployed, list(manifest.PUBLISH_ORDER))
@@ -223,25 +225,29 @@ class PublishOrderAndStopTest(unittest.TestCase):
                 with mock.patch.dict(os.environ, {'GITHUB_ACTOR': 'actor', 'GITHUB_TOKEN': _make_dummy_token()}):
                     with self.assertRaisesRegex(publish.PublishError, 'dynamodb'):
                         publish.run_publish(
-                            manifest.EXPECTED_REPOSITORY,
-                            manifest.EXPECTED_REF,
-                            mfile,
-                            archive,
-                            dfile,
-                            digest,
-                            root / 'work-fail',
+                            publish.PublishRequest(
+                                repository=manifest.EXPECTED_REPOSITORY,
+                                ref=manifest.EXPECTED_REF,
+                                manifest_path=mfile,
+                                archive_path=archive,
+                                digest_path=dfile,
+                                expected_archive_sha256=digest,
+                                work_dir=root / 'work-fail',
+                            ),
                             runner=fail_second,
                         )
                     self.assertEqual(len(calls), 2)
                     with self.assertRaises(publish.PublishError):
                         publish.run_publish(
-                            manifest.EXPECTED_REPOSITORY,
-                            'refs/heads/feature',
-                            mfile,
-                            archive,
-                            dfile,
-                            digest,
-                            root / 'work-ref',
+                            publish.PublishRequest(
+                                repository=manifest.EXPECTED_REPOSITORY,
+                                ref='refs/heads/feature',
+                                manifest_path=mfile,
+                                archive_path=archive,
+                                digest_path=dfile,
+                                expected_archive_sha256=digest,
+                                work_dir=root / 'work-ref',
+                            ),
                             runner=fail_second,
                         )
                     self.assertEqual(len(calls), 2)

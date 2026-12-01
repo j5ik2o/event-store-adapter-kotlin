@@ -7,7 +7,7 @@ from pathlib import Path
 
 from manifest import MAVEN_REGISTRY_URL, VerificationError, package_payload
 from preflight import DEFAULT_API_BASE, run_preflight, verify_source
-from publish import run_publish
+from publish import PublishRequest, run_publish
 
 
 def _cmd_verify_source(args):
@@ -33,7 +33,7 @@ def _cmd_preflight(args):
 
 
 def _cmd_publish(args):
-    deployed = run_publish(
+    request = PublishRequest(
         repository=args.repository,
         ref=args.ref,
         manifest_path=args.manifest,
@@ -43,6 +43,7 @@ def _cmd_publish(args):
         work_dir=args.work_dir,
         registry_url=args.registry_url,
     )
+    deployed = run_publish(request)
     print(f'published {len(deployed)} coordinates: {", ".join(deployed)}')
 
 
