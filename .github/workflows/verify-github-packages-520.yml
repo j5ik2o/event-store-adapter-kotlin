@@ -1,0 +1,70 @@
+name: Verify GitHub Packages 5.2.0
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: verify-github-packages-520-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Fetch and resolve published v5.2.0 artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out workflow repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Fetch all 30 files and verify SHA-256 and POM coordinates
+        run: |
+          set -euo pipefail
+          DEST="${RUNNER_TEMP}/gh-packages-520/fetched"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify.py" fetch \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --dest "$DEST"
+      - name: Set up Java 11 toolchain
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 11
+      - name: Set up Gradle runtime
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Resolve all 6 coordinates from a fresh cache and verify JAR hashes
+        run: |
+          set -euo pipefail
+          WORK="${RUNNER_TEMP}/gh-packages-520"
+          GRADLE_HOME="${WORK}/gradle-home"
+          PROJECT_DIR="${WORK}/consumer"
+          rm -rf "${WORK:?}/gradle-home" "${WORK:?}/consumer"
+          mkdir -p "$GRADLE_HOME"
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify.py" write-consumer \
+            --project-dir "$PROJECT_DIR"
+          (
+            cd "$PROJECT_DIR"
+            GRADLE_USER_HOME="$GRADLE_HOME" gradle --no-daemon --console=plain resolveVerify520
+          )
+          python3 "${GITHUB_WORKSPACE}/.github/github-packages-520/verify.py" check-jars \
+            --manifest "${GITHUB_WORKSPACE}/.github/github-packages-520/payload.sha256" \
+            --resolved-dir "$PROJECT_DIR/build/resolved"
