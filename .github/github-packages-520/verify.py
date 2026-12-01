@@ -180,10 +180,10 @@ def _render_consumer_build(registry_url):
         f"            includeModule('{GROUP_ID}', '{artifact}')" for artifact in PUBLISH_ORDER
     )
     deps = '\n'.join(
-        f"    verify520 '{GROUP_ID}:{artifact}:{EXPECTED_VERSION}'" for artifact in PUBLISH_ORDER
+        f"    implementation '{GROUP_ID}:{artifact}:{EXPECTED_VERSION}'" for artifact in PUBLISH_ORDER
     )
     return f"""plugins {{
-    id 'base'
+    id 'java'
 }}
 
 repositories {{
@@ -205,20 +205,12 @@ repositories {{
     mavenCentral()
 }}
 
-configurations {{
-    verify520 {{
-        canBeConsumed = false
-        canBeResolved = true
-        transitive = true
-    }}
-}}
-
 dependencies {{
 {deps}
 }}
 
 tasks.register('resolveVerify520', Copy) {{
-    from configurations.verify520
+    from configurations.runtimeClasspath
     into layout.buildDirectory.dir('resolved')
 }}
 """

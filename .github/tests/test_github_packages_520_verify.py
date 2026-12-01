@@ -241,10 +241,13 @@ class ConsumerProjectTest(unittest.TestCase):
             self.assertIn("System.getenv('GITHUB_ACTOR')", build)
             self.assertIn("System.getenv('GITHUB_TOKEN')", build)
             self.assertNotIn(_make_token(), build)
+            self.assertIn("id 'java'", build)
+            self.assertIn('configurations.runtimeClasspath', build)
             for artifact in manifest.PUBLISH_ORDER:
                 self.assertIn(f"includeModule('{manifest.GROUP_ID}', '{artifact}')", build)
                 self.assertIn(f'{manifest.GROUP_ID}:{artifact}:{manifest.EXPECTED_VERSION}', build)
-            self.assertEqual(build.count("verify520 '"), 6)
+            self.assertEqual(build.count("implementation '"), 6)
+            self.assertEqual(build.count("includeModule('"), 6)
             self.assertIn('rootProject.name', settings)
 
     def test_reset_dir_rejects_relative_root_and_home(self):
