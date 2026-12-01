@@ -23,7 +23,7 @@ NEGATIVE_ALL=(kotlinNoRequired:legacyBeforeNewer scalaNoRequired:legacyBeforeNew
 POSITIVE_CI=(kotlin kotlinNoManual kotlinReleasesOnly)
 NEGATIVE_CI=(kotlinNoRequired:legacyBeforeNewer stepRecordDropped:noDuplicatePublish unknownIgnored:noDuplicatePublish noneSkipsQuery:noDuplicatePublish
   noLatestTagCheck:publishedMonotonic cancelledLeftAlone:stopsAreRecoverable)
-TESTS=(javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest)
+TESTS=(javaPathsTest kotlinPathsTest scalaPathsTest javaR2aOnlyTest javaR2bPathsTest confirmBoundaryTest tagRecoveryTest legacyTimeoutTest)
 
 if [[ "$mode" == ci ]]; then
   samples=500
