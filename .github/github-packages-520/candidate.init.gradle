@@ -1,0 +1,9 @@
+allprojects {
+    plugins.withId('maven-publish') {
+        publishing.repositories.maven {
+            name = 'Candidate'
+            url = new File(System.getProperty('candidate')).toURI()
+        }
+    }
+    tasks.withType(org.gradle.plugins.signing.Sign).configureEach { enabled = false }
+}
