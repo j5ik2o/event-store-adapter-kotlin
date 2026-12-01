@@ -6,6 +6,7 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 GITHUB = Path(__file__).resolve().parents[1]
 REPO_ROOT = GITHUB.parent
@@ -92,14 +93,38 @@ class SourceAndPreflightTest(unittest.TestCase):
     def test_verify_source_succeeds_and_rejects_mismatches(self):
         ref_path = f'/repos/{manifest.EXPECTED_REPOSITORY}/git/ref/tags/{manifest.EXPECTED_TAG}'
         tag_path = f'/repos/{manifest.EXPECTED_REPOSITORY}/git/tags/{manifest.EXPECTED_TAG_SHA}'
+        tag_ref = f'refs/tags/{manifest.EXPECTED_TAG}'
+        commit_ref = f'refs/tags/{manifest.EXPECTED_TAG}^{{commit}}'
         routes = {
             ref_path: _json_response(200, {'object': {'type': 'tag', 'sha': manifest.EXPECTED_TAG_SHA}}),
             tag_path: _json_response(200, {'object': {'type': 'commit', 'sha': manifest.EXPECTED_COMMIT_SHA}}),
         }
-        with _StubServer(routes) as stub:
+        revs = {
+            tag_ref: manifest.EXPECTED_TAG_SHA,
+            commit_ref: manifest.EXPECTED_COMMIT_SHA,
+        }
+
+        def fake_git_rev_parse(repo_dir, rev):
+            self.assertEqual(repo_dir, REPO_ROOT)
+            if rev not in revs:
+                raise preflight.PreflightError(f'unexpected rev: {rev}')
+            return revs[rev]
+
+        with _StubServer(routes) as stub, mock.patch.object(preflight, '_git_rev_parse', side_effect=fake_git_rev_parse):
             preflight.verify_source(manifest.EXPECTED_REPOSITORY, REPO_ROOT, MANIFEST_PATH, self.token, stub.base_url)
             with self.assertRaises(preflight.PreflightError):
                 preflight.verify_source('other/repo', REPO_ROOT, MANIFEST_PATH, self.token, stub.base_url)
+
+            revs[tag_ref] = '0' * 40
+            with self.assertRaisesRegex(preflight.PreflightError, 'local tag SHA mismatch'):
+                preflight.verify_source(manifest.EXPECTED_REPOSITORY, REPO_ROOT, MANIFEST_PATH, self.token, stub.base_url)
+            revs[tag_ref] = manifest.EXPECTED_TAG_SHA
+
+            revs[commit_ref] = '0' * 40
+            with self.assertRaisesRegex(preflight.PreflightError, 'local tag commit mismatch'):
+                preflight.verify_source(manifest.EXPECTED_REPOSITORY, REPO_ROOT, MANIFEST_PATH, self.token, stub.base_url)
+            revs[commit_ref] = manifest.EXPECTED_COMMIT_SHA
+
             routes[ref_path] = _json_response(200, {'object': {'type': 'commit', 'sha': manifest.EXPECTED_COMMIT_SHA}})
             with self.assertRaises(preflight.PreflightError):
                 preflight.verify_source(manifest.EXPECTED_REPOSITORY, REPO_ROOT, MANIFEST_PATH, self.token, stub.base_url)
