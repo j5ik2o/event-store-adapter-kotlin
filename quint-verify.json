@@ -1,0 +1,25 @@
+{
+  "specs": [
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "kotlin",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "kotlinNoManual",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    },
+    {
+      "spec": ".github/quint/release_path.qnt",
+      "main": "kotlinReleasesOnly",
+      "invariant": "safety",
+      "max_steps": 5,
+      "timeout_sec": 180
+    }
+  ]
+}
