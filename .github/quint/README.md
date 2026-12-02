@@ -140,4 +140,4 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 ## Criterion 4: CI Integration
 
 - **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml` with a 5-minute timeout) and `full` (default 3000 samples).
-- **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 180`), executed by `.github/workflows/quint-verify.yml`.
+- **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.

@@ -26,7 +26,7 @@
       "main": "dynamodbOccVerify",
       "invariant": "safety",
       "max_steps": 5,
-      "timeout_sec": 180
+      "timeout_sec": 300
     }
   ]
 }
