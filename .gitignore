@@ -42,3 +42,7 @@ bin/
 
 ### Node ###
 node_modules/
+
+### Quint / Apalache ###
+_apalache-out/
+
