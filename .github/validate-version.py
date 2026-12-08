@@ -5,9 +5,9 @@
 usage: validate-version.py X.Y.Z < tags
 stdin: existing `v*` tags, one per line, ordered by `sort -V` (ascending).
 """
+
 import re
 import sys
-
 
 NUM = r"(0|[1-9][0-9]*)"
 
@@ -30,7 +30,9 @@ def validate_version(version, tags):
             raise ValueError(f"cannot parse the latest tag: {tags[-1]!r}")
         latest = tuple(int(g) for g in m.groups())
         if target <= latest:
-            raise ValueError(f"version {version} must be greater than the latest tag {tags[-1]}")
+            raise ValueError(
+                f"version {version} must be greater than the latest tag {tags[-1]}"
+            )
     return version
 
 
