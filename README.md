@@ -110,6 +110,8 @@ Executable repository examples are in [synchronous](src/test/kotlin/com/github/j
 
 ## Storages
 
+The asynchronous SQLite, Spanner and Bigtable stores do not yet have an entry point that keeps the caller free. `EventStoreAsync` wraps the Java `createAsync`, which finishes the storage I/O and its waits on the calling thread before the suspending call resumes, so these operations block the dispatcher thread that runs the coroutine. This is a transition state under rule L-1 of the common contract ([transition measures for L-1](https://github.com/j5ik2o/event-store-adapter/blob/main/docs/spec/README.md#transition-measures-for-l-1)). The entry point is planned in [event-store-adapter-kotlin#907](https://github.com/j5ik2o/event-store-adapter-kotlin/issues/907). The asynchronous DynamoDB store awaits the asynchronous SDK and does not block the caller.
+
 ### Memory
 
 The memory storage lives in a single process. It does not persist to files, survive restarts, or share data across processes. Reuse a `MemoryStorage` to share records and its immutable retention settings; separate storage instances are independent.
