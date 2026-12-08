@@ -4,7 +4,6 @@
 import re
 import sys
 
-
 SUBJECT = re.compile(r"^([a-z]+)(?:\([^\r\n]*\))?(!)?:")
 BREAKING = re.compile(r"^BREAKING(?: CHANGE|-CHANGE):", re.MULTILINE)
 
@@ -16,7 +15,11 @@ def semver_level(commits):
             continue
         subject, body = record.lstrip("\r\n").split("\x1f", 1)
         match = SUBJECT.match(subject)
-        if BREAKING.match(subject) or BREAKING.search(body) or (match and match.group(2)):
+        if (
+            BREAKING.match(subject)
+            or BREAKING.search(body)
+            or (match and match.group(2))
+        ):
             return "major"
         if match:
             if match.group(1) in ("feat", "revert"):
