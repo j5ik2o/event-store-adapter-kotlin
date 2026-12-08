@@ -55,6 +55,14 @@ API の形の照合だけを実行します（[api-surface/README.md](api-surfac
 ./gradlew test --tests '*apisurface*'
 ```
 
+Kotlin のメモリ・SQLite 入口に対する Quint ITF トレース再生 MBT を実行します（CI の `quint-mbt` ジョブ。Quint `0.32.0` が必要で、通常の `./gradlew test`・`./gradlew check` には含まれません。[.github/quint/README.md](.github/quint/README.md) を参照）。
+
+```
+./gradlew quintMbtTest -PtestJavaVersion=11
+```
+
+実行コマンドは環境変数 `QUINT_CMD`（`["npx", "--yes", "@informalsystems/quint@0.32.0"]` のような JSON 配列、または単一実行ファイルパス）や `QUINT_HOME`、生成条件は `-Dquint.mbt.seed`・`-Dquint.mbt.nTraces`・`-Dquint.mbt.maxSamples`・`-Dquint.mbt.maxSteps` で上書きできます。
+
 リリース自動化の検査（CI の `release-checks` ジョブ）:
 
 ```

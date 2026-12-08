@@ -55,6 +55,14 @@ API surface check only (see [api-surface/README.md](api-surface/README.md)):
 ./gradlew test --tests '*apisurface*'
 ```
 
+Quint ITF trace replay MBT against Kotlin Memory and SQLite entry points (CI `quint-mbt` job; requires Quint `0.32.0`, not included in `./gradlew test` or `./gradlew check`; see [.github/quint/README.md](.github/quint/README.md)):
+
+```
+./gradlew quintMbtTest -PtestJavaVersion=11
+```
+
+You can override the Quint command with `QUINT_CMD` (JSON string array such as `["npx", "--yes", "@informalsystems/quint@0.32.0"]` or a single executable path), `QUINT_HOME`, and `-Dquint.mbt.seed` / `-Dquint.mbt.nTraces` / `-Dquint.mbt.maxSamples` / `-Dquint.mbt.maxSteps`.
+
 Release automation checks (the `release-checks` job of CI):
 
 ```

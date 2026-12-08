@@ -89,6 +89,34 @@ jobs:
           QUINT: npx --yes @informalsystems/quint@0.32.0
           QUINT_HOME: ${{ runner.temp }}/quint-home
         run: bash .github/quint/run-quint.sh ci
+  quint-mbt:
+    name: Quint ITF MBT
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      JAVA_OPTS: -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+      JVM_OPTS:  -Xms2048M -Xmx2048M -Xss6M -XX:ReservedCodeCacheSize=256M -Dfile.encoding=UTF-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            25
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Fetch the Quint evaluator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/quint/fetch-evaluator.sh "${RUNNER_TEMP}/quint-home"
+      - name: Run Quint ITF MBT
+        env:
+          QUINT_CMD: '["npx", "--yes", "@informalsystems/quint@0.32.0"]'
+          QUINT_HOME: ${{ runner.temp }}/quint-home
+        run: ./gradlew quintMbtTest -PtestJavaVersion=11 --info
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -187,7 +215,7 @@ jobs:
     name: CI Success
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [lint, test, release-checks, release-bundle, release-model, aislop]
+    needs: [lint, test, release-checks, release-bundle, release-model, quint-mbt, aislop]
     if: always()
     steps:
       - name: Check CI results
@@ -197,9 +225,10 @@ jobs:
           RELEASE_CHECKS_RESULT: ${{ needs.release-checks.result }}
           RELEASE_BUNDLE_RESULT: ${{ needs.release-bundle.result }}
           RELEASE_MODEL_RESULT: ${{ needs.release-model.result }}
+          QUINT_MBT_RESULT: ${{ needs.quint-mbt.result }}
           AISLOP_RESULT: ${{ needs.aislop.result }}
         run: |
-          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" || "$RELEASE_CHECKS_RESULT" != "success" || "$RELEASE_BUNDLE_RESULT" != "success" || "$RELEASE_MODEL_RESULT" != "success" || "$AISLOP_RESULT" != "success" ]]; then
-            echo "CI did not succeed: lint=$LINT_RESULT, test=$TEST_RESULT, release-checks=$RELEASE_CHECKS_RESULT, release-bundle=$RELEASE_BUNDLE_RESULT, release-model=$RELEASE_MODEL_RESULT, aislop=$AISLOP_RESULT"
+          if [[ "$LINT_RESULT" != "success" || "$TEST_RESULT" != "success" || "$RELEASE_CHECKS_RESULT" != "success" || "$RELEASE_BUNDLE_RESULT" != "success" || "$RELEASE_MODEL_RESULT" != "success" || "$QUINT_MBT_RESULT" != "success" || "$AISLOP_RESULT" != "success" ]]; then
+            echo "CI did not succeed: lint=$LINT_RESULT, test=$TEST_RESULT, release-checks=$RELEASE_CHECKS_RESULT, release-bundle=$RELEASE_BUNDLE_RESULT, release-model=$RELEASE_MODEL_RESULT, quint-mbt=$QUINT_MBT_RESULT, aislop=$AISLOP_RESULT"
             exit 1
           fi

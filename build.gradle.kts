@@ -19,6 +19,8 @@ repositories {
     mavenCentral()
 }
 
+val quintMbtTest by sourceSets.creating
+
 dependencies {
     testImplementation(kotlin("test"))
     testImplementation(kotlin("reflect"))
@@ -36,6 +38,17 @@ dependencies {
     testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.22.+")
 
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+
+    "quintMbtTestImplementation"(project(":core"))
+    "quintMbtTestImplementation"(project(":sqlite"))
+    "quintMbtTestImplementation"(kotlin("test"))
+    "quintMbtTestImplementation"("org.junit.jupiter:junit-jupiter-api:5.14.4")
+    "quintMbtTestImplementation"("com.fasterxml.jackson.module:jackson-module-kotlin:2.22.+")
+    "quintMbtTestImplementation"("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    "quintMbtTestRuntimeOnly"("org.junit.jupiter:junit-jupiter-engine:5.14.4")
+    "quintMbtTestRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "quintMbtTestRuntimeOnly"("ch.qos.logback:logback-classic:1.6.6")
+
     api(project(":core"))
     api(project(":dynamodb"))
     api(project(":spanner"))
@@ -56,6 +69,17 @@ tasks {
         doFirst {
             val launcher = javaLauncher.get()
             logger.lifecycle("Test JVM: Java ${launcher.metadata.languageVersion} (${launcher.executablePath})")
+        }
+    }
+
+    register<Test>("quintMbtTest") {
+        description = "Runs Quint ITF trace replay model-based tests against Kotlin EventStore entry points."
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        testClassesDirs = quintMbtTest.output.classesDirs
+        classpath = quintMbtTest.runtimeClasspath
+        systemProperty("quint.mbt.spec", rootProject.file(".github/quint/dynamodb_occ_mbt.qnt").absolutePath)
+        for (prop in listOf("quint.mbt.seed", "quint.mbt.nTraces", "quint.mbt.maxSamples", "quint.mbt.maxSteps")) {
+            System.getProperty(prop)?.let { systemProperty(prop, it) }
         }
     }
 

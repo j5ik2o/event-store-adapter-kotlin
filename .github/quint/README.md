@@ -142,5 +142,23 @@ Unlike dynamic-range specs that fail Apalache's constant-bound requirement (`Exp
 
 ## Criterion 4: CI Integration
 
-- **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml` with a 5-minute timeout) and `full` (default 3000 samples).
+- **Random simulation & path tests**: `.github/quint/run-quint.sh` executes `dynamodb_occ.qnt` and `dynamodb_occ_test.qnt` alongside `release_path.qnt` in both `ci` (500 samples, invoked by `.github/workflows/ci.yml` with a 5-minute timeout) and `full` (default 3000 samples). `dynamodb_occ_mbt.qnt` is typechecked in both `ci` and `full`, and simulated in `full`.
 - **Apalache symbolic verification**: `quint-verify.json` registers `dynamodbOccVerify` (`--max-steps=5 --invariant=safety`, `timeout_sec: 300`), executed by `.github/workflows/quint-verify.yml`.
+
+## Quint ITF Trace Replay MBT (`dynamodb_occ_mbt.qnt`)
+
+`dynamodb_occ_mbt.qnt` is a thin MBT wrapper around `dynamodb_occ.qnt` that leaves `dynamodb_occ.qnt`, `dynamodb_occ_test.qnt`, and `quint-verify.json` completely unchanged. It collapses the internal two-phase `BatchGetItem` reads (`ReadHeadOnly` / `ReadSnapOnly`) into single-step atomic actions (`readLatestSnapshot`, `retryReadLatestSnapshot`) matching Kotlin's public `getLatestSnapshotById` API, and exposes two profiles:
+
+- `dynamodbOccMbt` (`AGGREGATES = 1.to(2)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 4`)
+- `dynamodbOccMbtHighContention` (`AGGREGATES = Set(1)`, `WRITERS = 1.to(3)`, `MAX_SEQ = 5`)
+
+The Kotlin MBT suite lives in the isolated `quintMbtTest` Gradle source set (`src/quintMbtTest/kotlin/`) so it adds no dependencies to published POMs and does not run during `./gradlew test` / `./gradlew check`. It replays generated ITF traces (`quint 0.32.0 --mbt --out-itf`) against all four local Kotlin entry points (`EventStore.ofMemory`, `EventStoreAsync.ofMemory`, `SqliteEventStores.of`, `SqliteEventStores.ofAsync`), verifies state and error classifications at every step, checks reproducibility across identical runs, and runs three automated negative controls (swallowed `OptimisticLockException`, dropped snapshot persistence, misclassified `ContractViolationException`).
+
+```sh
+./gradlew quintMbtTest
+# Override command or parameters:
+QUINT_CMD='["npx", "--yes", "@informalsystems/quint@0.32.0"]' ./gradlew quintMbtTest \
+  -Dquint.mbt.seed=7 -Dquint.mbt.nTraces=20 -Dquint.mbt.maxSamples=20 -Dquint.mbt.maxSteps=30
+```
+
+Because `trace_<seq>.itf.json` `<seq>` is Quint 0.32.0's `best_traces` quality rank rather than a single sample ID, the reproducibility unit is the entire run under identical `--seed`, `--n-traces`, `--max-samples`, `--max-steps`, and `quint 0.32.0`. CI runs this suite in the `quint-mbt` job of `.github/workflows/ci.yml`.
