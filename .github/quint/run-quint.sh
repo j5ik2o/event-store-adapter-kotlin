@@ -56,6 +56,7 @@ trap 'rm -f "$log"' EXIT
 "${Q[@]}" typecheck release_path_test.qnt
 "${Q[@]}" typecheck dynamodb_occ.qnt
 "${Q[@]}" typecheck dynamodb_occ_test.qnt
+"${Q[@]}" typecheck dynamodb_occ_mbt.qnt
 echo "typecheck: ok"
 for main in "${TESTS[@]}"; do
   echo "## quint test ${main}"
@@ -98,6 +99,16 @@ if [[ "$mode" == full ]]; then
     tail -n 40 "$log"
     failed=1
   fi
+  for main in dynamodbOccMbt dynamodbOccMbtHighContention; do
+    echo "## dynamodb_occ_mbt:${main}  (expect: no violation of safety)"
+    if "${Q[@]}" run dynamodb_occ_mbt.qnt --main="$main" --invariant=safety --max-samples="$samples" \
+      --max-steps="$STEPS" --seed="$SEED" > "$log" 2>&1 && grep -qE '^\[ok\]' "$log"; then
+      grep -E '^\[ok\]' "$log"
+    else
+      tail -n 40 "$log"
+      failed=1
+    fi
+  done
 fi
 for main in "${OCC_POSITIVE[@]}"; do
   echo "## dynamodb_occ:${main}  (expect: no violation of safety)"
