@@ -10,6 +10,7 @@ import com.github.j5ik2o.event.store.adapter.kotlin.DynamoDbEventStores
 import com.github.j5ik2o.event.store.adapter.kotlin.EventStoreAsync
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -99,34 +100,45 @@ class KotlinDynamoDbCallerThreadTest {
     ) = runBlocking {
         val executor = Executors.newSingleThreadExecutor()
         val caller = executor.asCoroutineDispatcher()
-        val c = fixture.createContext()
-        val gate = GatedResponse()
-        var operation: FaultRegistry.Operation? = null
-        var job: Deferred<Any?>? = null
         try {
-            DynamoDbConfigurationTables.create(c, RetentionPolicy.none())
-            val tables = DynamoDbConfigurationTables.config(c).build()
-            val store = operate(c, 0, false) { DynamoDbEventStores.ofAsync(c.async, tables, config) }
-            operate(c, 1, true) { store.persistEvent(event(1)) }
-            c.faults.register(2, phase, 1, FaultRegistry.Injection.REPLACE_RESPONSE, gate)
-            operation = c.faults.begin(2, writing)
-            val running = async(caller) { action(store) }
-            job = running
-            assertTrue(withContext(Dispatchers.IO) { gate.entered.await(10, TimeUnit.SECONDS) }, "$name never reached DynamoDB")
-            val probed = CountDownLatch(1)
-            executor.execute { probed.countDown() }
-            assertTrue(probed.await(5, TimeUnit.SECONDS), "$name blocked the caller thread while DynamoDB had not answered")
-            assertFalse(running.isCompleted, "$name completed before DynamoDB answered")
-            gate.released.countDown()
-            running.await()
-            c.recorder.requestsFinished(operation).get(30, TimeUnit.SECONDS)
-            assertEquals("passed", c.faults.finish(operation).status)
+            val c = fixture.createContext()
+            val gate = GatedResponse()
+            var operation: FaultRegistry.Operation? = null
+            var job: Deferred<Any?>? = null
+            try {
+                DynamoDbConfigurationTables.create(c, RetentionPolicy.none())
+                val tables = DynamoDbConfigurationTables.config(c).build()
+                val store = operate(c, 0, false) { DynamoDbEventStores.ofAsync(c.async, tables, config) }
+                operate(c, 1, true) { store.persistEvent(event(1)) }
+                c.faults.register(2, phase, 1, FaultRegistry.Injection.REPLACE_RESPONSE, gate)
+                operation = c.faults.begin(2, writing)
+                val running = async(caller) { action(store) }
+                job = running
+                assertTrue(withContext(Dispatchers.IO) { gate.entered.await(10, TimeUnit.SECONDS) }, "$name never reached DynamoDB")
+                val probed = CountDownLatch(1)
+                executor.execute { probed.countDown() }
+                assertTrue(probed.await(5, TimeUnit.SECONDS), "$name blocked the caller thread while DynamoDB had not answered")
+                assertFalse(running.isCompleted, "$name completed before DynamoDB answered")
+                gate.released.countDown()
+                running.await()
+                c.recorder.requestsFinished(operation).get(30, TimeUnit.SECONDS)
+                assertEquals("passed", c.faults.finish(operation).status)
+            } finally {
+                withContext(NonCancellable) {
+                    gate.released.countDown()
+                    try {
+                        job?.join()
+                        if (operation != null) c.recorder.requestsFinished(operation).get(30, TimeUnit.SECONDS)
+                    } finally {
+                        try {
+                            c.close()
+                        } finally {
+                            fixture.releaseClosedContext(c)
+                        }
+                    }
+                }
+            }
         } finally {
-            gate.released.countDown()
-            job?.join()
-            if (operation != null) c.recorder.requestsFinished(operation).get(30, TimeUnit.SECONDS)
-            c.close()
-            fixture.releaseClosedContext(c)
             caller.close()
         }
     }
