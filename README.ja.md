@@ -112,6 +112,8 @@ suspend fun dynamoDbStore(client: DynamoDbAsyncClient): EventStoreAsync<String, 
 
 ## 保存先
 
+SQLite、Spanner、Bigtable の非同期のストアには、呼び出し元を塞がない入口がまだありません。`EventStoreAsync` は Java の `createAsync` を包みます。`createAsync` は保存先の I/O とその待ちを呼び出したスレッドで終えてから返るので、これらの操作は、コルーチンを動かしている dispatcher のスレッドを塞ぎます。これは共通契約の規則 L-1 の移行中の状態です（[L-1 の移行措置](https://github.com/j5ik2o/event-store-adapter/blob/main/docs/spec/README.ja.md#l-1-の移行措置)）。入口は [event-store-adapter-kotlin#907](https://github.com/j5ik2o/event-store-adapter-kotlin/issues/907) で提供する予定です。非同期の DynamoDB のストアは非同期の SDK を待つので、呼び出し元を塞ぎません。
+
 ### メモリ
 
 メモリの保存先は単一プロセスのメモリだけを使います。ファイルへの保存、再起動後の回復、プロセス間の共有はしません。同じ `MemoryStorage` を渡すと記録と不変の保持設定を共有し、別々に作った保存先は独立します。
